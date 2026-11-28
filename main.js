@@ -136,6 +136,7 @@ function elegirPrincipal(lista) {
 }
 
 async function abrir(lista) {
+  if (comprimiendo) return false;
   ocultarAviso();
   mostrarCarga(t('leyendo'));
   try {
@@ -177,6 +178,8 @@ async function abrir(lista) {
     const resultado = await cargar(principal, lista);
     formatoActual = extension(principal.ruta);
     montar(resultado.objeto, resultado.animaciones);
+    fuente = { principal, lista };
+    $('btn-comprimir').hidden = !['glb', 'gltf'].includes(formatoActual);
     mostrarInfo(principal, lista);
     validar(principal);
     return true;
@@ -358,7 +361,7 @@ function montar(objeto, animaciones) {
   if (composer) prepararComposer();
 
   $('vacio').classList.add('oculto');
-  for (const id of ['btn-encuadrar', 'btn-medir', 'btn-captura', 'btn-video']) $(id).disabled = false;
+  for (const id of ['btn-encuadrar', 'btn-medir', 'btn-captura', 'btn-video', 'btn-comprimir']) $(id).disabled = false;
 }
 
 function colocarRejilla(tam) {
@@ -1700,35 +1703,228 @@ $('btn-cancelar-video').addEventListener('click', () => {
   grabacion.grabador.stop();
 });
 
-// En el .exe, diálogo «Guardar como» de Windows; en el navegador, descarga
-async function guardar(blob, nombre, descripcion, ext) {
+// En el .exe, diálogo «Guardar como» de Windows; en el navegador, descarga.
+// Devuelve la ruta (en el .exe), true (descargado) o false (cancelado o fallo).
+async function guardar(blob, nombre, descripcion, ext, carpeta = '') {
   try {
     if (window.Neutralino) {
-      let carpeta = '';
-      try { carpeta = await Neutralino.os.getPath(ext === 'png' ? 'pictures' : 'video'); } catch { /* sin carpeta */ }
+      if (!carpeta) {
+        try { carpeta = await Neutralino.os.getPath({ png: 'pictures', glb: 'documents' }[ext] || 'video'); } catch { /* sin carpeta */ }
+      }
       let ruta = await Neutralino.os.showSaveDialog(t('guardar.titulo', descripcion), {
         defaultPath: carpeta ? `${carpeta}${SEP}${nombre}` : nombre,
         filters: [{ name: descripcion, extensions: [ext] }],
       });
-      if (!ruta) return;
+      if (!ruta) return false;
       if (!ruta.toLowerCase().endsWith('.' + ext)) ruta += '.' + ext;
       await Neutralino.filesystem.writeBinaryFile(ruta, await blob.arrayBuffer());
       mostrarAviso(t('guardado.en', ruta), true);
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = nombre;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      return ruta;
     }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nombre;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return true;
   } catch (error) {
     console.error(error);
     mostrarAviso(t('no.guardar'));
+    return false;
   }
 }
 
 $('btn-captura').addEventListener('click', guardarCaptura);
 $('btn-video').addEventListener('click', grabarVideo);
+
+// ── Comprimir (solo glTF / GLB) ─────────────────────────────────
+// El trabajo está en compresor.js; aquí, cargar lo que necesita, darle el
+// modelo tal como se abrió y guardar el GLB que devuelve.
+
+let fuente = null;         // { principal, lista } del modelo abierto
+let comprimiendo = false;
+let compresor = null;      // promesa: se carga una vez, al primer uso
+
+function cargarScript(src) {
+  return new Promise((ok, mal) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = ok;
+    script.onerror = () => mal(new Error('no se ha podido cargar ' + src));
+    document.head.append(script);
+  });
+}
+
+// Texturas: en otro hilo (trabajador-texturas.js), para que la página siga
+// viva. Los mapas de importación no llegan a los workers: se le mandan las
+// rutas de jSquash ya resueltas.
+function crearCodificadorTexturas() {
+  const trabajador = new Worker(new URL('./trabajador-texturas.js', import.meta.url), { type: 'module' });
+  const rutas = {
+    webp: import.meta.resolve('@jsquash/webp/'),
+    png: import.meta.resolve('@jsquash/png/'),
+    jpeg: import.meta.resolve('@jsquash/jpeg/'),
+    deteccion: import.meta.resolve('wasm-feature-detect'),
+  };
+  const pendientes = new Map();
+  let siguiente = 0;
+  trabajador.onmessage = ({ data: { id, webp, error, grave } }) => {
+    const p = pendientes.get(id);
+    pendientes.delete(id);
+    if (error) p?.mal(Object.assign(new Error(error), { grave }));
+    else p?.ok(webp);
+  };
+  // Si el worker ni arranca, no es culpa de una textura: se para todo
+  trabajador.onerror = (e) => {
+    for (const p of pendientes.values()) p.mal(Object.assign(new Error(e.message || 'worker'), { grave: true }));
+    pendientes.clear();
+  };
+  return (bytes, png, opciones) => new Promise((ok, mal) => {
+    const id = siguiente++;
+    pendientes.set(id, { ok, mal });
+    trabajador.postMessage({ id, rutas, bytes, png, opciones }, [bytes.buffer]);
+  });
+}
+
+// Draco: el codificador oficial (draco3dgltf, en el mapa de importación) y el
+// decodificador que trae three, por si el modelo ya venía con Draco. No son
+// módulos: se cuelgan de window y se les da el .wasm ya descargado.
+function cargarCompresor() {
+  compresor ??= (async () => {
+    const rutaDraco = import.meta.resolve('draco3dgltf/');
+    const rutaDecoder = rutaAddons + 'libs/draco/gltf/';
+    const binario = async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('no se ha podido cargar ' + url);
+      return new Uint8Array(await r.arrayBuffer());
+    };
+    const [modulo, wasmCodificador, wasmDecodificador] = await Promise.all([
+      import('./compresor.js'),
+      binario(rutaDraco + 'draco_encoder.wasm'),
+      binario(rutaDecoder + 'draco_decoder.wasm'),
+      cargarScript(rutaDraco + 'draco_encoder_gltf_nodejs.js'),
+      cargarScript(rutaDecoder + 'draco_wasm_wrapper.js'),
+    ]);
+    const [codificador, decodificador] = await Promise.all([
+      window.DracoEncoderModule({ wasmBinary: wasmCodificador }),
+      window.DracoDecoderModule({ wasmBinary: wasmDecodificador }),
+      MeshoptDecoder.ready,
+    ]);
+    return {
+      comprimir: modulo.comprimir,
+      codificarTextura: crearCodificadorTexturas(),
+      dependencias: { 'draco3d.encoder': codificador, 'draco3d.decoder': decodificador, 'meshopt.decoder': MeshoptDecoder },
+    };
+  })();
+  compresor.catch(() => { compresor = null; }); // que se pueda reintentar
+  return compresor;
+}
+
+// El modelo tal como se abrió: el GLB, o el glTF con sus .bin e imágenes
+async function leerFuente({ principal }) {
+  const bytes = new Uint8Array(await principal.blob.arrayBuffer());
+  if (extension(principal.ruta) === 'glb') return { origen: { glb: bytes }, peso: bytes.byteLength };
+  const json = JSON.parse(new TextDecoder().decode(bytes));
+  const recursos = {};
+  let peso = bytes.byteLength;
+  for (const { uri } of [...(json.buffers || []), ...(json.images || [])]) {
+    if (!uri || /^data:/i.test(uri) || recursos[uri]) continue;
+    let limpia = uri;
+    try { limpia = decodeURIComponent(uri); } catch { /* tal cual */ }
+    const respuesta = await fetch(gestor.resolveURL(limpia)).catch(() => null);
+    if (!respuesta?.ok) throw Object.assign(new Error('falta ' + limpia), { clave: 'falta', detalle: limpia });
+    recursos[uri] = new Uint8Array(await respuesta.arrayBuffer());
+    peso += recursos[uri].byteLength;
+  }
+  return { origen: { json, recursos }, peso };
+}
+
+// Da tiempo a pintar la barra entre paso y paso: el segundo fotograma llega
+// cuando el primero ya está en pantalla. Con la pestaña oculta no hay
+// fotogramas: entonces, un temporizador.
+const respirar = () => new Promise((ok) => {
+  if (document.hidden) setTimeout(ok);
+  else requestAnimationFrame(() => requestAnimationFrame(ok));
+});
+
+// La barra avanza sola dentro de cada paso: de «desde» hacia «hasta»,
+// frenando (a los segundos calculados va por el 85 %), sin llegar nunca al
+// final antes de que el paso acabe ni volver hacia atrás.
+const barra = { desde: 0, hasta: 0, segundos: 1, inicio: 0, actual: 0, activa: false };
+function pasoBarra({ desde, hasta, segundos }) {
+  Object.assign(barra, { desde: Math.max(desde, barra.actual), hasta, segundos: Math.max(segundos, 0.2), inicio: performance.now() });
+  if (!barra.activa) { barra.activa = true; requestAnimationFrame(moverBarra); }
+}
+function moverBarra() {
+  if (!barra.activa) return;
+  const transcurrido = (performance.now() - barra.inicio) / 1000;
+  const recorrido = barra.hasta > barra.desde ? 1 - Math.exp(-1.9 * transcurrido / barra.segundos) : 0;
+  barra.actual = barra.desde + (barra.hasta - barra.desde) * recorrido;
+  anchoProgreso(barra.actual);
+  requestAnimationFrame(moverBarra);
+}
+function pararBarra() { barra.activa = false; barra.actual = 0; }
+
+const TEXTO_PASO = {
+  leer: () => t('compresion.leyendo'),
+  texturas: ([i, n]) => t('compresion.texturas', i, n),
+  geometria: () => t('compresion.geometria'),
+  listo: () => t('compresion.geometria'),
+};
+
+async function comprimirModelo() {
+  if (!fuente || comprimiendo || grabacion || !['glb', 'gltf'].includes(extension(fuente.principal.ruta))) return;
+  comprimiendo = true;
+  $('btn-comprimir').disabled = true;
+  if (accion && !pausado) ponerPausa(true); // la animación, quieta mientras comprime
+  ocultarAviso();
+  mostrarProgreso(t('compresion.preparando'), 0);
+  try {
+    let herramientas;
+    try {
+      herramientas = await cargarCompresor();
+    } catch (error) {
+      console.error(error);
+      mostrarAviso(t('compresion.sin.conexion'));
+      return;
+    }
+    const { origen, peso } = await leerFuente(fuente);
+    const inicio = performance.now();
+    const { glb } = await herramientas.comprimir(origen, {
+      dependencias: herramientas.dependencias,
+      codificarTextura: herramientas.codificarTextura,
+      avance: async (paso) => {
+        console.info(`Comprimir: ${paso.paso}${paso.detalle ? ' ' + paso.detalle.join('/') : ''} (${((performance.now() - inicio) / 1000).toFixed(1)} s)`);
+        mostrarProgreso(TEXTO_PASO[paso.paso](paso.detalle), Math.max(paso.desde, barra.actual));
+        pasoBarra(paso);
+        await respirar();
+      },
+    });
+    ocultarCarga();
+    if (glb.byteLength >= peso) { mostrarAviso(t('compresion.nada')); return; }
+
+    const { principal } = fuente;
+    const carpeta = principal.rutaDisco?.replace(/[\\/][^\\/]*$/, '') || '';
+    const guardado = await guardar(new Blob([glb], { type: 'model/gltf-binary' }),
+      `${nombreModelo}-comprimido.glb`, t('modelo.glb'), 'glb', carpeta);
+    if (!guardado) return;
+    const menos = Math.round((1 - glb.byteLength / peso) * 100);
+    const resumen = t('compresion.hecha', tamano(peso), tamano(glb.byteLength), menos);
+    mostrarAviso(typeof guardado === 'string' ? `${resumen} ${t('guardado.en', guardado)}` : resumen, true);
+  } catch (error) {
+    console.error(error);
+    // compresor.js y leerFuente marcan con «clave» los fallos que se pueden explicar
+    const explicable = { extensiones: 'compresion.extensiones', falta: 'compresion.falta' }[error?.clave];
+    mostrarAviso(explicable ? t(explicable, error.detalle) : t('compresion.fallo'));
+  } finally {
+    pararBarra();
+    ocultarCarga();
+    comprimiendo = false;
+    $('btn-comprimir').disabled = false;
+  }
+}
+
+$('btn-comprimir').addEventListener('click', comprimirModelo);
 
 // ── Abrir: botón, arrastrar y soltar, teclado ───────────────────
 
@@ -1813,8 +2009,26 @@ addEventListener('keydown', (e) => {
 
 // ── Mensajes ────────────────────────────────────────────────────
 
-function mostrarCarga(texto) { $('cargando-texto').textContent = texto; $('cargando').hidden = false; }
-function ocultarCarga() { $('cargando').hidden = true; }
+function mostrarCarga(texto) {
+  $('cargando-texto').textContent = texto;
+  $('cargando').classList.remove('cargando--avance');
+  $('cargando').hidden = false;
+}
+// Con avance conocido (0–1): la barra se llena en vez de barrer
+function mostrarProgreso(texto, fraccion) {
+  $('cargando-texto').textContent = texto;
+  $('cargando').classList.add('cargando--avance');
+  anchoProgreso(fraccion);
+  $('cargando').hidden = false;
+}
+function anchoProgreso(fraccion) {
+  $('cargando').querySelector('.cargando__barra span').style.width = `${(fraccion * 100).toFixed(1)}%`;
+}
+function ocultarCarga() {
+  $('cargando').hidden = true;
+  $('cargando').classList.remove('cargando--avance');
+  $('cargando').querySelector('.cargando__barra span').style.width = '';
+}
 let temporizadorAviso;
 function mostrarAviso(texto, hecho = false) {
   $('aviso').textContent = texto;
@@ -1926,7 +2140,7 @@ async function abrirDesdeEscritorio(rutas) {
   try {
     for (const ruta of rutas) {
       const nombre = ruta.split(/[\\/]/).pop();
-      lista.push({ ruta: nombre, blob: await leerRuta(ruta), nombreOriginal: nombre });
+      lista.push({ ruta: nombre, blob: await leerRuta(ruta), nombreOriginal: nombre, rutaDisco: ruta });
       if (['gltf', 'obj', 'fbx', 'dae', 'usda'].includes(extension(nombre))) {
         lista.push(...await vecinos(ruta.replace(/[\\/][^\\/]*$/, '')));
       }

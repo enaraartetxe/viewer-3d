@@ -152,6 +152,7 @@ kbd {
   transition: color .15s, background .15s;
 }
 .icono svg { width: 24px; height: 24px; }
+.icono[hidden] { display: none; }
 .icono:hover:not(:disabled),
 .icono[aria-expanded="true"] { color: var(--tinta); background: var(--gris); }
 .icono:disabled { opacity: .4; cursor: default; }
@@ -628,6 +629,25 @@ svg.relleno { fill: currentColor; stroke: none; }
   height: 100%;
   background: var(--acento);
   animation: barrido 1s ease-in-out infinite;
+}
+.cargando--avance .cargando__barra span {
+  width: 0;
+  animation: none;
+  transition: width .2s ease-out;
+}
+/* Un brillo recorre lo ya lleno: se mueve aunque la página esté ocupada
+   comprimiendo (es una transformación: la anima el compositor) */
+.cargando--avance .cargando__barra span {
+  position: relative;
+  overflow: hidden;
+}
+.cargando--avance .cargando__barra span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--velo) 70%, transparent), transparent);
+  will-change: transform;
+  animation: barrido 1.2s linear infinite;
 }
 @keyframes barrido {
   from { transform: translateX(-100%); }

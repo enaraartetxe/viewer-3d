@@ -10,7 +10,16 @@
   <script type="importmap">
     { "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/",
+        "@gltf-transform/core": "https://cdn.jsdelivr.net/npm/@gltf-transform/core@4.4.2/dist/index.js",
+        "@gltf-transform/extensions": "https://cdn.jsdelivr.net/npm/@gltf-transform/extensions@4.4.2/dist/index.js",
+        "property-graph": "https://cdn.jsdelivr.net/npm/property-graph@4.1.0/dist/index.mjs",
+        "ktx-parse": "https://cdn.jsdelivr.net/npm/ktx-parse@1.1.0/dist/ktx-parse.modern.js",
+        "@jsquash/webp/": "https://cdn.jsdelivr.net/npm/@jsquash/webp@1.5.0/",
+        "@jsquash/png/": "https://cdn.jsdelivr.net/npm/@jsquash/png@3.1.1/",
+        "@jsquash/jpeg/": "https://cdn.jsdelivr.net/npm/@jsquash/jpeg@1.6.0/",
+        "wasm-feature-detect": "https://cdn.jsdelivr.net/npm/wasm-feature-detect@1.8.0/dist/esm/index.js",
+        "draco3dgltf/": "https://cdn.jsdelivr.net/npm/draco3dgltf@1.5.7/"
     } }
   </script>
 </head>
@@ -213,6 +222,9 @@
         </button>
         <button class="icono" id="btn-video" title="Grabar vídeo girando (V)" data-t-title="video.titulo" aria-label="Grabar vídeo girando" data-t-aria="video" disabled>
           <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="1"/><path d="M16 10.5l5-3v9l-5-3"/></svg>
+        </button>
+        <button class="icono" id="btn-comprimir" title="Comprimir el modelo (GLB con Draco y WebP)" data-t-title="comprimir.titulo" aria-label="Comprimir el modelo" data-t-aria="comprimir" hidden disabled>
+          <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M10 5h2M12 7h2M10 9h2M12 11h2"/><rect x="10" y="13" width="4" height="4"/></svg>
         </button>
         <button class="icono" id="btn-pantalla" title="Pantalla completa" data-t-title="pantalla" aria-label="Pantalla completa" data-t-aria="pantalla">
           <svg viewBox="0 0 24 24"><path d="M9 4H4v5M20 9V4h-5M15 20h5v-5M4 15v5h5"/></svg>
@@ -421,7 +433,7 @@
           </section>
           <section>
             <h2 data-t="ayuda.guardar">Guardar</h2>
-            <p data-t="ayuda.guardar.texto">La cámara guarda una imagen PNG; el vídeo graba una vuelta alrededor del modelo. Esc cancela.</p>
+            <p data-t="ayuda.guardar.texto">La cámara guarda una imagen PNG; el vídeo graba una vuelta alrededor del modelo. Esc cancela. Con un GLB o glTF, el botón de comprimir guarda una copia más ligera en GLB, sin quitarle nada: la geometría con Draco y las texturas en WebP.</p>
           </section>
           <section>
             <h2 data-t="ayuda.apariencia">Apariencia e idioma</h2>

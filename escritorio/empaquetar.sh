@@ -23,7 +23,7 @@ rm -rf "$obra/resources" "$obra/dist"
 mkdir -p "$obra/resources"
 
 # App
-cp ../index.html ../estilo.css ../main.js ../idiomas.js ../icono.svg ../icono.png "$obra/resources/"
+cp ../index.html ../estilo.css ../main.js ../idiomas.js ../compresor.js ../trabajador-texturas.js ../icono.svg ../icono.png "$obra/resources/"
 cp -r ../entornos "$obra/resources/"
 
 # three, en local
@@ -48,6 +48,25 @@ cp ".cache/gltf-validator-$VALIDADOR_VERSION/LICENSE" "$obra/resources/vendor/gl
 cp ".cache/gltf-validator-$VALIDADOR_VERSION/NOTICES" "$obra/resources/vendor/gltf-validator.NOTICES"
 cp ../LICENSE "$obra/resources/"
 
+# Librerías del compresor: las del mapa de importación de index.html que no son
+# three (glTF-Transform, jSquash, Draco…), con la versión que pone allí. Van
+# a vendor/<paquete>/, con su licencia, sin tipos, fuentes ni copias CommonJS.
+paquetes=$(grep -o 'https://cdn.jsdelivr.net/npm/[^"]*' ../index.html | grep -v '/three@' \
+  | sed -E 's#^https://cdn.jsdelivr.net/npm/((@[^/]+/)?[^/@]+@[^/]+)/.*#\1#' | sort -u)
+for paquete in $paquetes; do
+  nombre=${paquete%@*}
+  cache=".cache/${paquete//\//+}"
+  if [[ ! -d "$cache" ]]; then
+    tgz=$(cd .cache && npm pack --silent "$paquete")
+    mkdir "$cache" && tar -xzf ".cache/$tgz" -C "$cache" --strip-components=1 && rm ".cache/$tgz"
+  fi
+  mkdir -p "$obra/resources/vendor/$nombre"
+  cp -r "$cache/." "$obra/resources/vendor/$nombre/"
+  find "$obra/resources/vendor/$nombre" \( -name '*.d.ts' -o -name '*.d.cts' -o -name '*.d.mts' -o -name '*.cjs' \
+    -o -name '*.map' -o -name '*.drc' -o -name '*example*.js' \) -delete
+  rm -rf "$obra/resources/vendor/$nombre/src"   # el TypeScript original
+done
+
 # index.html: mapa de importación local y cliente de Neutralino antes de main.js
 python3 - "$obra/resources/index.html" <<'PY'
 import re, sys
@@ -56,6 +75,9 @@ html = open(ruta, encoding='utf-8').read()
 html, n = re.subn(r'"three": "[^"]+"', '"three": "./three/build/three.module.js"', html)
 html, m = re.subn(r'"three/addons/": "[^"]+"', '"three/addons/": "./three/addons/"', html)
 assert n == 1 and m == 1, 'no encuentro el mapa de importación'
+# Lo demás del mapa (el compresor), a vendor/
+html = re.sub(r'"https://cdn\.jsdelivr\.net/npm/((?:@[^/"]+/)?[^/@"]+)@[^/"]+/', r'"./vendor/\1/', html)
+assert 'cdn.jsdelivr.net/npm/' not in html.split('</script>')[0], 'queda algo del CDN en el mapa de importación'
 html = html.replace('<script type="module" src="main.js">',
                     '<script src="js/neutralino.js"></script>\n  <script type="module" src="main.js">', 1)
 open(ruta, 'w', encoding='utf-8').write(html)

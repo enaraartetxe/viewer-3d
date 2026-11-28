@@ -37,6 +37,10 @@ gear icon.
 - Dimensions, a ruler between two points, glTF validation with Khronos'
   official validator and a texture report.
 - PNG screenshots and a video turning around the model.
+- Compress GLB and glTF files: it saves a lighter GLB without removing
+  anything, with the geometry in Draco and the textures in WebP (colour with
+  very little loss, the other maps lossless). All done on your computer;
+  nothing is uploaded.
 - Light, dark and high-contrast themes; English and Spanish.
 - On Windows and Linux: open models with a double click (from the gear icon)
   and recent files.
@@ -48,7 +52,7 @@ Plain HTML, CSS and JavaScript (no build step), with
 [Neutralino](https://neutralino.js.org) window.
 
 - `index.html`, `estilo.css`, `main.js`: the app; `idiomas.js`: its texts in
-  Spanish and English. To try it, serve the folder with any local server (for
+  Spanish and English; `compresor.js`: compressing GLB and glTF. To try it, serve the folder with any local server (for
   example `npx servez`).
 - `escritorio/`: desktop packaging. `escritorio/empaquetar.sh` builds the apps
   into `escritorio/salida/`; details in [escritorio/README.md](escritorio/README.md).
@@ -70,6 +74,10 @@ Code under the [MIT](LICENSE) licence. It includes or downloads:
 - [Neutralino](https://github.com/neutralinojs/neutralinojs) (MIT).
 - [glTF-Validator](https://github.com/KhronosGroup/glTF-Validator) by Khronos
   (Apache 2.0).
+- For compressing: [glTF-Transform](https://github.com/donmccurdy/glTF-Transform)
+  (MIT), Google's [Draco](https://github.com/google/draco) (Apache 2.0) and
+  [jSquash](https://github.com/jamsinclair/jSquash) (Apache 2.0, with libwebp,
+  MozJPEG and the Rust png crate).
 - The HDRI environments are from [Poly Haven](https://polyhaven.com) (CC0); see
   [entornos/CREDITOS.md](entornos/CREDITOS.md).
 - Model in the picture: [Curiosity Rover 3D Model](https://science.nasa.gov/resource/curiosity-rover-3d-model/), by NASA.
@@ -112,6 +120,9 @@ el engranaje.
 - Medidas, regla entre dos puntos, validación glTF con el validador oficial de
   Khronos e informe de texturas.
 - Captura en PNG y vídeo girando alrededor del modelo.
+- Comprimir GLB y glTF: guarda un GLB más ligero sin quitarle nada, con la
+  geometría en Draco y las texturas en WebP (el color con muy poca pérdida;
+  los demás mapas, sin pérdida). Todo en tu equipo: no se sube nada.
 - Temas claro, oscuro y alto contraste; inglés y castellano.
 - En Windows y Linux: abrir los modelos con doble clic (desde el engranaje) y
   archivos recientes.
@@ -123,7 +134,7 @@ programas de escritorio son la misma página dentro de una ventana de
 [Neutralino](https://neutralino.js.org).
 
 - `index.html`, `estilo.css`, `main.js`: la aplicación; `idiomas.js`: sus
-  textos en castellano e inglés. Para probarla, sirve la carpeta con cualquier
+  textos en castellano e inglés; `compresor.js`: la compresión de GLB y glTF. Para probarla, sirve la carpeta con cualquier
   servidor local (por ejemplo `npx servez`).
 - `escritorio/`: empaquetado de escritorio. `escritorio/empaquetar.sh` genera
   los programas en `escritorio/salida/`; detalles en
@@ -145,6 +156,10 @@ Código bajo licencia [MIT](LICENSE). Incluye o descarga:
 - [Neutralino](https://github.com/neutralinojs/neutralinojs) (MIT).
 - [glTF-Validator](https://github.com/KhronosGroup/glTF-Validator) de Khronos
   (Apache 2.0).
+- Para comprimir: [glTF-Transform](https://github.com/donmccurdy/glTF-Transform)
+  (MIT), [Draco](https://github.com/google/draco) de Google (Apache 2.0) y
+  [jSquash](https://github.com/jamsinclair/jSquash) (Apache 2.0, con libwebp,
+  MozJPEG y el crate png de Rust).
 - Los entornos HDRI son de [Poly Haven](https://polyhaven.com) (CC0); ver
   [entornos/CREDITOS.md](entornos/CREDITOS.md).
 - Modelo de la imagen: [Curiosity Rover 3D Model](https://science.nasa.gov/resource/curiosity-rover-3d-model/), de la NASA.
