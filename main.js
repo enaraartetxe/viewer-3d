@@ -343,7 +343,7 @@ function montar(objeto, animaciones) {
     mezclador.timeScale = velocidad;
     mezclador.addEventListener('finished', alTerminarClip);
   }
-  ponerEnCadena(false);
+  ponerEnCadena(clips.length > 1); // con varias, por defecto todas seguidas
   pintarAnimaciones();
   if (clips.length) {
     elegirClip(0);
